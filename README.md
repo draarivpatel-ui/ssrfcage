@@ -102,7 +102,7 @@ This library is a validation and policy layer. It cannot stop a resolver or tran
 
 ## Development
 
-The deterministic suite contains 694 `node:test` tests.
+The deterministic suite contains 695 `node:test` tests.
 
 
 ```bash

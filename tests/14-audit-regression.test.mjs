@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
 import {
   auditResolvedTarget,
   classifyIp,
@@ -98,6 +99,15 @@ test('error redaction removes all userinfo even with repeated at-signs or spaces
     assert.equal(result.input.includes(secret), false, `${input} leaked ${secret} as ${result.input}`);
     assert.equal(result.input.includes('[redacted]@'), true, result.input);
   }
+});
+
+test('error redaction stays fast on long repeated input', () => {
+  const hostile = 'a'.repeat(12000) + '://' + 'b'.repeat(12000);
+  const start = performance.now();
+  const result = validateUrl(hostile, HTTP);
+  const elapsed = performance.now() - start;
+  assert.equal(result.code, 'INPUT_TOO_LARGE');
+  assert.ok(elapsed < 100, `redaction took ${elapsed}ms`);
 });
 
 test('ISATAP interface identifiers cannot hide private IPv4 payloads', () => {
