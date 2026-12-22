@@ -61,6 +61,16 @@ test('localhost and metadata hostnames are denied', () => {
   }
 });
 
+test('a host that ends in a number but is not a valid IPv4 address is never a DNS name', () => {
+  const REDIS = { allowedSchemes: ['redis:'], allowedPorts: 'any' };
+  for (const host of ['127.0.0.08', '0169.254.169.254', '127.0.0.256', '169.254.169.999']) {
+    assert.equal(isPublicHostname(host, HTTP), false, host);
+    assert.equal(validateUrl(`redis://${host}:6379/`, REDIS).ok, false, host);
+  }
+  assert.equal(isPublicHostname('8.8.8.8', HTTP), true);
+  assert.equal(isPublicHostname('node1.example.com', HTTP), true);
+});
+
 test('single-label DNS hostnames are denied by default', () => {
   for (const host of ['intranet', 'router', 'nas', 'local', 'internal']) {
     assert.equal(validateUrl(`https://${host}/`, HTTP).code, 'HOST_DENIED', host);

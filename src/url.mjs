@@ -120,7 +120,7 @@ function stripSingleTrailingDot(host) {
 
 function endsInIpv4Number(host) {
   const finalLabel = host.slice(host.lastIndexOf('.') + 1);
-  return /^\d+$/.test(finalLabel) || /^0x[0-9a-f]*$/i.test(finalLabel);
+  return /^(?:\d+|0x[0-9a-f]*|0o[0-7]+|0b[01]+)$/i.test(finalLabel);
 }
 
 function trailingRootDotCount(host) {
@@ -454,6 +454,9 @@ export function validateUrl(input, options) {
   if (ipClass === 'private' || (ipClass !== 'public' && ipClass !== 'invalid')) {
     return fail('PRIVATE_IP', `host resolves to a non-public range (${ipClass})`, input);
   }
+  if (ipClass === 'invalid' && endsInIpv4Number(hostname)) {
+    return fail('INVALID_URL', 'numeric host is not a valid IPv4 address', input);
+  }
   if (ipClass === 'public') {
     for (const cidr of opts.denyCidrs) {
       if (cidrContains(cidr, hostname)) return fail('HOST_DENIED', `host denied by CIDR (${cidr})`, input);
@@ -533,6 +536,9 @@ export function isPublicHostname(hostname, options) {
     if (ipClass !== 'public') return false;
   } else if (ipClass !== 'public' && ipClass !== 'invalid') {
     // IP literals must be public; plain DNS names are verified at resolution time.
+    return false;
+  } else if (ipClass === 'invalid' && endsInIpv4Number(host)) {
+    // A numeric final label is a malformed IPv4 literal, never a DNS name.
     return false;
   }
   for (const cidr of opts.denyCidrs) if (cidrContains(cidr, host)) return false;
