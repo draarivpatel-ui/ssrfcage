@@ -82,7 +82,7 @@ Recursively scans nested JSON-shaped tool arguments for URL strings without eval
 
 - **String records:** Arrays of IP literal strings such as `['93.184.216.34']`.
 - **Object records:** Arrays of `{ address: string, family?: number }` objects (compatible with `dns.lookup(..., { all: true })`); entries without a string `address` (such as `null` or non-objects) are ignored.
-- **Empty answers:** Returning `[]`, a non-array, or only invalid entries fails closed with `ok: false` and `code: 'RESOLUTION_FAILED'`. Throwing or timing out also fails with `RESOLUTION_FAILED` without leaking internal error text.
+- **Empty answers:** Returning `[]`, a non-array, or only invalid entries fails closed with `ok: false` and `code: 'RESOLUTION_FAILED'`. A resolver that throws or rejects also fails with `RESOLUTION_FAILED` without leaking internal error text. ssrfcage sets no timeout of its own, so a slow resolver should reject by itself.
 - **Mixed families:** IPv4 and IPv6 answers may appear together. Every returned address is audited and classified; if even one address is private, loopback, link-local, or otherwise non-public, the lookup fails with `code: 'PRIVATE_IP'`. Validated addresses are returned sorted.
 - **Rebinding checks:** When `checkRebinding: true` is set, the resolver is called twice and the sorted answer sets must match (`code: 'DNS_REBIND'` otherwise).
 
