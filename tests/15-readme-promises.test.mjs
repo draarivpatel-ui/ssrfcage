@@ -80,6 +80,34 @@ test('a bare address in a CIDR list means exactly that address', () => {
   }
 });
 
+test('the scanner sees URLs hidden behind characters the URL parser drops', () => {
+  const hidden = [
+    ' https://127.0.0.1/', '\nhttps://127.0.0.1/', '\u0000https://127.0.0.1/',
+    'ht\ttps://127.0.0.1/', 'https:\n//127.0.0.1/', ' https:127.0.0.1',
+  ];
+  for (const value of hidden) {
+    assert.equal(new URL(value).hostname, '127.0.0.1', JSON.stringify(value));
+    for (const input of [value, [value], { url: value }, { note: value }]) {
+      const result = scanToolArguments(input);
+      assert.equal(result.ok, false, JSON.stringify(input));
+      assert.equal(result.rejected, 1);
+    }
+  }
+  for (const value of [' //127.0.0.1/', '\\\\127.0.0.1\\x', '/\\127.0.0.1/']) {
+    assert.equal(scanToolArguments({ url: value }).ok, false, JSON.stringify(value));
+  }
+});
+
+test('the scanner still leaves ordinary text alone', () => {
+  const plain = [
+    'hello', ' indented note', 'Docs\nhttps is good', 'see\nhttps://example.com/ for more',
+    'note: hello', 'a // comment', '/local/path', '',
+  ];
+  const result = scanToolArguments({ plain, text: plain[3], next: '/local/path' });
+  assert.equal(result.ok, true);
+  assert.equal(result.scanned, 0);
+});
+
 test('home.arpa itself is a local name like the names under it', () => {
   for (const host of ['home.arpa', 'HOME.ARPA', 'nas.home.arpa']) {
     assert.equal(auditUrl(`https://${host}/`).code, 'HOST_DENIED', host);

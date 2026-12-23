@@ -10,15 +10,26 @@ const SCHEME_RE = /^[a-z][a-z\d+.-]*:/i;
 // "https:127.0.0.1" is a real network destination and must be scanned.
 const SPECIAL_SCHEME_RE = /^(https?|wss?|ftp|file):/i;
 
+// The URL parser drops leading spaces and control characters, and drops tabs
+// and newlines anywhere, so " https://127.0.0.1/" still reaches loopback.
+const LEADING_IGNORED_RE = /^[\u0000-\u0020]+/;
+const IGNORED_ANYWHERE_RE = /[\t\n\r]/g;
+
 function looksLikeUrl(value) {
-  return typeof value === 'string'
-    && (/^[a-z][a-z\d+.-]*:\/\//i.test(value) || SPECIAL_SCHEME_RE.test(value));
+  if (typeof value !== 'string') return false;
+  const text = value.replace(LEADING_IGNORED_RE, '');
+  // Only well-known schemes are looked for after joining lines, so prose with
+  // a URL on its second line is not mistaken for one long unknown scheme.
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(text)
+    || SPECIAL_SCHEME_RE.test(text.replace(IGNORED_ANYWHERE_RE, ''));
 }
 
 /** A string held under a URL-named key is a destination whatever its scheme. */
 function looksLikeUrlValue(value) {
-  return typeof value === 'string'
-    && (looksLikeUrl(value) || SCHEME_RE.test(value) || value.startsWith('//'));
+  if (typeof value !== 'string') return false;
+  const text = value.replace(LEADING_IGNORED_RE, '');
+  // The URL parser reads a backslash as a slash, so \\host is //host.
+  return looksLikeUrl(value) || SCHEME_RE.test(text) || /^[\\/]{2}/.test(text);
 }
 
 /**
