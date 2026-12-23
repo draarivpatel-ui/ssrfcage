@@ -21,21 +21,15 @@ function walk(dir, files = []) {
 
 const trackedFiles = walk(root).filter((path) => !path.endsWith('.test.mjs') && !path.includes('/tests/'));
 
-const internal = [
-  [['/', 'Users', '/'].join(''), 'aarivpatel'].join(''),
-  ['/private/tmp', 'agent-work'].join('/'),
-  ['Contest', ' Submissions'].join(''),
-  ['Hark', 'Hackathons'].join('-'),
-];
+// A home folder with a name after it, or a temporary folder, on somebody's machine.
+const LOCAL_PATH = /\/(?:Users|home)\/[A-Za-z0-9._-]+|\/private\/tmp\//;
 const EM_DASH = String.fromCharCode(0x2014);
 const EN_DASH = String.fromCharCode(0x2013);
 
-test('no internal personal paths in shipped files', () => {
+test('no local paths in shipped files', () => {
   for (const file of trackedFiles) {
     const text = readFileSync(file, 'utf8');
-    for (const marker of internal) {
-      assert.ok(!text.includes(marker), `${file} contains internal path marker`);
-    }
+    assert.ok(!LOCAL_PATH.test(text), `${file} contains a local path`);
   }
 });
 
