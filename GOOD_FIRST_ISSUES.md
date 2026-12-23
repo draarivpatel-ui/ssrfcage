@@ -1,18 +1,6 @@
 # Good first issues
 
-Ten small, well-scoped tasks for new contributors. Each one names the module to touch and has a deterministic acceptance check. Comment on the issue before starting so work is not duplicated.
-
-## Issue 1: Document the resolver contract
-
-- **Area:** `README.md`, `types/runtime-node.d.ts`
-- **Task:** Write a short contract for resolver return values, covering string records, object records, empty answers and mixed families. Show one safe custom resolver example.
-- **Acceptance:** The documentation matches the behavior tested in `tests/12-dns-fetch-extra.test.mjs` and adds no new dependency.
-
-## Issue 2: Expand IPv4 mutation fixtures
-
-- **Area:** `tests/02-ipv4.test.mjs`
-- **Task:** Add a deterministic table of mutated decimal, octal, hex and shorthand IPv4 forms, including overlong digits and mixed separators. Assert accept or reject behavior explicitly for each row.
-- **Acceptance:** Every new case is table-driven, passes on Node 18 through 24 and does not use randomness.
+Small, well-scoped tasks for new contributors. Each one names the module to touch and has a deterministic acceptance check. Comment on the issue before starting so work is not duplicated. Issues 1 and 2 are done.
 
 ## Issue 3: Add host-pattern case folding tests
 
