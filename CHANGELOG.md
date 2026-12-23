@@ -7,6 +7,7 @@
 - `resolveSafe`, `auditRedirectChain` and `createSafeFetchGuard` apply `denyCidrs` and `allowCidrs` to DNS answers. Before, only `auditResolvedTarget` did.
 - A bare address in `denyCidrs` or `allowCidrs`, such as `8.8.8.8`, means that one address. Before, it never matched.
 - `scanToolArguments` finds URLs that start with spaces or control characters, or that have a tab or newline inside the scheme. It reports them as `INVALID_URL`.
+- `scanToolArguments` reads the value of a URL-named key as a browser would, so a tab or newline can no longer hide any scheme or the slashes of `//host`.
 - `createSafeFetchGuard` follows a form post that redirects back to its own URL, and keeps the method, headers, signal and body of a `Request`.
 - `auditRedirectChain` reports stripped headers when `headers` is a `Headers` object or an array of pairs, and keeps them stripped when a chain returns to its first origin.
 - `home.arpa` itself is refused, like the names under it.

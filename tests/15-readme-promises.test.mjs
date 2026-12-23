@@ -98,12 +98,34 @@ test('the scanner sees URLs hidden behind characters the URL parser drops', () =
   }
 });
 
+test('the scanner reads a URL-named key as a browser would, wherever a tab or newline splits it', () => {
+  const split = [
+    'java\nscript:alert(1)', 'custom\tscheme:probe', 'custom\nscheme://127.0.0.1/',
+    '/\n/127.0.0.1/', '\\\t\\127.0.0.1/', 'customscheme\n://127.0.0.1/', ' \n/\r\t\\127.0.0.1/',
+  ];
+  for (const plain of ['javascript:alert(1)', 'custom://127.0.0.1/', 'https:127.0.0.1', '//127.0.0.1/', '/\\127.0.0.1/']) {
+    for (let at = 0; at <= plain.length; at += 1) {
+      for (const dropped of ['\t', '\n', '\r', '\r\n']) split.push(plain.slice(0, at) + dropped + plain.slice(at));
+    }
+  }
+  for (const url of split) {
+    const parsed = new URL(url, 'http://base.example/');
+    assert.notEqual(parsed.origin, 'http://base.example', JSON.stringify(url));
+    const result = scanToolArguments({ url });
+    assert.equal(result.ok, false, JSON.stringify(url));
+    assert.equal(result.scanned, 1);
+    assert.equal(result.rejected, 1);
+  }
+});
+
 test('the scanner still leaves ordinary text alone', () => {
   const plain = [
     'hello', ' indented note', 'Docs\nhttps is good', 'see\nhttps://example.com/ for more',
+    'see\ncustom://host for more', 'default:\n// nothing to do', 'Steps\nfirst: open the lid', 'a\tb\tc: d',
     'note: hello', 'a // comment', '/local/path', '',
   ];
-  const result = scanToolArguments({ plain, text: plain[3], next: '/local/path' });
+  const paths = { next: '/local/path', target: 'main\nbranch', link: 'see the docs\nnote: later', src: '/a\n/b', href: '#top' };
+  const result = scanToolArguments({ plain, text: plain[3], ...paths });
   assert.equal(result.ok, true);
   assert.equal(result.scanned, 0);
 });

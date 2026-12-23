@@ -27,9 +27,11 @@ function looksLikeUrl(value) {
 /** A string held under a URL-named key is a destination whatever its scheme. */
 function looksLikeUrlValue(value) {
   if (typeof value !== 'string') return false;
-  const text = value.replace(LEADING_IGNORED_RE, '');
+  // Here the whole string is the destination, so read it as the URL parser
+  // does: "java\nscript:" is "javascript:" and "/\n/host" is "//host".
+  const text = value.replace(LEADING_IGNORED_RE, '').replace(IGNORED_ANYWHERE_RE, '');
   // The URL parser reads a backslash as a slash, so \\host is //host.
-  return looksLikeUrl(value) || SCHEME_RE.test(text) || /^[\\/]{2}/.test(text);
+  return SCHEME_RE.test(text) || /^[\\/]{2}/.test(text);
 }
 
 /**
