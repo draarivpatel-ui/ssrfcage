@@ -108,6 +108,86 @@ test('the scanner still leaves ordinary text alone', () => {
   assert.equal(result.scanned, 0);
 });
 
+test('safe fetch follows a form post that redirects back to the same URL', async () => {
+  for (const status of [301, 302, 303]) {
+    const { calls, fetch } = recorder((url, init) => (init.method === 'POST' ? reply(status, '/form') : reply(200)));
+    const response = await createSafeFetchGuard({ dns: PUBLIC, fetch })('https://example.com/form', { method: 'POST', body: 'a=1' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls.map(({ init }) => init.method), ['POST', 'GET']);
+    assert.equal(calls[1].init.body, undefined);
+  }
+});
+
+test('safe fetch still stops real loops', async () => {
+  const get = recorder(() => reply(302, '/a'));
+  await assert.rejects(() => createSafeFetchGuard({ dns: PUBLIC, fetch: get.fetch })('https://example.com/a'),
+    (error) => error.code === 'REDIRECT_LOOP');
+  assert.equal(get.calls.length, 1);
+  const post = recorder(() => reply(307, '/a'));
+  await assert.rejects(() => createSafeFetchGuard({ dns: PUBLIC, fetch: post.fetch })('https://example.com/a', { method: 'post' }),
+    (error) => error.code === 'REDIRECT_LOOP');
+  assert.equal(post.calls.length, 1);
+});
+
+test('safe fetch keeps the method, headers, signal and body of a Request', async () => {
+  const controller = new AbortController();
+  const request = () => new Request('https://example.com/a', {
+    method: 'POST', body: 'hello', headers: { 'X-Kept': '1', Authorization: 'secret' }, signal: controller.signal,
+  });
+  const { calls, fetch } = recorder((url) => (url.endsWith('/a') ? reply(307, '/b') : reply(200)));
+  const safeFetch = createSafeFetchGuard({ dns: PUBLIC, fetch });
+  await safeFetch(request());
+  assert.equal(calls.length, 2);
+  for (const { init } of calls) {
+    assert.equal(init.method, 'POST');
+    assert.equal(new TextDecoder().decode(init.body), 'hello');
+    assert.equal(init.headers.get('x-kept'), '1');
+    assert.equal(init.headers.get('authorization'), null);
+    assert.equal(init.signal.aborted, false);
+  }
+  controller.abort();
+  assert.equal(calls[0].init.signal.aborted, true);
+  calls.length = 0;
+  await safeFetch(request(), { method: 'PUT', body: 'other' });
+  assert.equal(calls[0].init.method, 'PUT');
+  assert.equal(calls[0].init.body, 'other');
+  calls.length = 0;
+  await safeFetch(request(), { method: undefined, body: undefined });
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.body.byteLength, 5);
+});
+
+test('safe fetch does not read the body of a Request it refuses', async () => {
+  const { calls, fetch } = recorder();
+  const request = new Request('https://127.0.0.1/', { method: 'POST', body: 'hello' });
+  await assert.rejects(() => createSafeFetchGuard({ dns: PUBLIC, fetch })(request), (error) => error.code === 'PRIVATE_IP');
+  assert.equal(request.bodyUsed, false);
+  assert.equal(calls.length, 0);
+});
+
+test('chain audit reports stripped headers for every way of writing headers', async () => {
+  const forms = [
+    { Authorization: 'x', 'X-Normal': '1' },
+    new Headers({ Authorization: 'x', 'X-Normal': '1' }),
+    [['Authorization', 'x'], ['X-Normal', '1']],
+  ];
+  for (const headers of forms) {
+    const chain = await auditRedirectChain(['https://a.example.com/', 'https://b.example.com/'], { headers });
+    assert.deepEqual(chain.hops[0].strippedHeaders, []);
+    assert.deepEqual(chain.hops[1].strippedHeaders, ['authorization']);
+  }
+});
+
+test('a chain that leaves an origin and returns does not get its credentials back', async () => {
+  const chain = await auditRedirectChain(
+    ['https://a.example.com/', 'https://b.example.com/', 'https://a.example.com/back'],
+    { headers: { Cookie: 'x' } },
+  );
+  assert.deepEqual(chain.hops.map((hop) => hop.crossOrigin), [false, true, true]);
+  assert.deepEqual(chain.hops[2].strippedHeaders, ['cookie']);
+  assert.equal(chain.hops[2].credentialsRetained, false);
+});
+
 test('home.arpa itself is a local name like the names under it', () => {
   for (const host of ['home.arpa', 'HOME.ARPA', 'nas.home.arpa']) {
     assert.equal(auditUrl(`https://${host}/`).code, 'HOST_DENIED', host);
