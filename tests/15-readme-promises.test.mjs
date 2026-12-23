@@ -179,6 +179,38 @@ test('safe fetch keeps the method, headers, signal and body of a Request', async
   assert.equal(calls[0].init.body.byteLength, 5);
 });
 
+test('safe fetch refuses a redirect that would carry a body to another origin', async () => {
+  const cases = [[307, 'POST'], [308, 'POST'], [307, 'PUT'], [308, 'PATCH'], [301, 'PUT'], [302, 'DELETE']];
+  for (const [status, method] of cases) {
+    for (const input of [['https://example.com/a', { method, body: 'private' }],
+      [new Request('https://example.com/a', { method, body: 'private' })]]) {
+      const { calls, fetch } = recorder(() => reply(status, 'https://other.example/next'));
+      await assert.rejects(() => createSafeFetchGuard({ dns: PUBLIC, fetch })(...input), (error) => {
+        assert.equal(error.code, 'REDIRECT_BODY_BLOCKED', `${status} ${method}`);
+        assert.equal(error.input, 'https://other.example/next');
+        return true;
+      });
+      assert.deepEqual(calls.map(({ url }) => url), ['https://example.com/a']);
+    }
+  }
+});
+
+test('safe fetch follows the redirects that carry no body to another origin', async () => {
+  const cases = [
+    [301, { method: 'POST', body: 'x' }, 'GET'], [302, { method: 'POST', body: 'x' }, 'GET'],
+    [303, { method: 'PUT', body: 'x' }, 'GET'], [307, { method: 'POST' }, 'POST'],
+    [308, { method: 'DELETE', body: null }, 'DELETE'], [302, { method: 'HEAD' }, 'HEAD'],
+  ];
+  for (const [status, init, method] of cases) {
+    const { calls, fetch } = recorder((url) => (url.endsWith('/a') ? reply(status, 'https://other.example/next') : reply(200)));
+    const response = await createSafeFetchGuard({ dns: PUBLIC, fetch })('https://example.com/a', init);
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].init.method, method, `${status} ${init.method}`);
+    assert.equal(calls[1].init.body ?? null, null);
+  }
+});
+
 test('safe fetch does not read the body of a Request it refuses', async () => {
   const { calls, fetch } = recorder();
   const request = new Request('https://127.0.0.1/', { method: 'POST', body: 'hello' });

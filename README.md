@@ -121,9 +121,10 @@ Validates every absolute URL in a redirect chain, enforces the maximum hop count
 
 ### `createSafeFetchGuard(options)`
 
-Wraps `fetch` with manual redirect handling. Every hop is validated again, a redirect from HTTPS to HTTP is rejected, and methods and bodies follow the usual redirect rules. It accepts a URL string or a `Request`.
+Wraps `fetch` with manual redirect handling. Every hop is validated again, a redirect from HTTPS to HTTP is rejected, and methods and bodies follow the usual redirect rules, except that a body is never sent to another origin. It accepts a URL string or a `Request`.
 
 - **Pass `dns`.** Without it no name is looked up, and a public name that points at a private address is allowed. With it every hop is resolved and checked.
+- **A redirect cannot take your request body elsewhere.** The usual rules send the method and body again after a 307 or 308, and after a 301 or 302 when the method is not `POST`. If such a redirect points to a different scheme, host or port, the guard throws `REDIRECT_BODY_BLOCKED` before it contacts that address. `error.input` shows the address. If you trust it, make the request to it yourself. A redirect that turns the request into a `GET` without a body is followed.
 - **Credentials are never sent.** `Authorization`, `Cookie`, `Referer`, `X-Api-Key` and similar headers are removed from the first request too, not only after a redirect. If the target needs one of them, check the URL with `auditUrl` and `resolveSafe` and make the request yourself.
 - **`fetch` does its own DNS lookup** after the check. To close that gap, pass a `fetch` that connects to the address that was checked.
 
@@ -181,7 +182,7 @@ node examples/redirect-chain.mjs
 
 ## Development
 
-The deterministic suite contains 713 `node:test` tests.
+The deterministic suite contains 715 `node:test` tests.
 
 ```bash
 npm test

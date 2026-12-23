@@ -24,7 +24,7 @@ test('cross-origin redirects strip every credential-shaped header', async () => 
     ...HTTP,
     fetch: async (url, init) => {
       calls.push({ url, init });
-      return calls.length === 1 ? fakeResponse(307, 'https://other.example/collect') : fakeResponse(200);
+      return calls.length === 1 ? fakeResponse(303, 'https://other.example/collect') : fakeResponse(200);
     },
   });
   await safeFetch('https://example.com/start', {

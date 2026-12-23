@@ -65,25 +65,24 @@ async function initialInit(input, init) {
   return result;
 }
 
+/** True when fetch would turn the redirected request into a GET without a body. */
+function switchesToGet(status, init) {
+  const method = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
+  return status === 303
+    ? method !== 'GET' && method !== 'HEAD'
+    : (status === 301 || status === 302) && method === 'POST';
+}
+
 /**
  * Build the request init for the next hop. Credentials are dropped by the
- * caller before the loop. Bodies follow fetch redirect semantics and are also
- * dropped on any cross-origin hop so a redirect cannot replay a secret body
- * to a different origin.
+ * caller before the loop. Methods and bodies follow fetch redirect semantics.
  */
 function redirectInit(status, init, crossOrigin) {
   const next = { ...init };
-  const method = typeof next.method === 'string' ? next.method.toUpperCase() : 'GET';
-  const switchToGet = status === 303
-    ? method !== 'GET' && method !== 'HEAD'
-    : (status === 301 || status === 302) && method === 'POST';
-  const dropBody = (switchToGet && next.body !== undefined)
-    || (crossOrigin && next.body !== undefined);
+  const switchToGet = switchesToGet(status, next);
+  const dropBody = switchToGet && next.body !== undefined;
   if (switchToGet) next.method = 'GET';
-  if (dropBody) {
-    delete next.body;
-    if (method !== 'HEAD') next.method = 'GET';
-  }
+  if (dropBody) delete next.body;
   if (crossOrigin && next.headers) {
     const headers = new Headers(next.headers);
     headers.delete('host');
@@ -232,6 +231,13 @@ function createSafeFetch(options) {
         throw guardError('SCHEME_DOWNGRADE', 'redirect downgraded from https to http', nextUrl);
       }
       const nextOrigin = originOf(nextValidation);
+      // fetch would send the body again here. The caller chose the first origin,
+      // not this one, so sending it would leak data, and sending a GET without it
+      // would be a request nobody asked for. Stop before contacting the origin.
+      if (currentOrigin !== nextOrigin && currentInit.body !== undefined && currentInit.body !== null
+        && !switchesToGet(response.status, currentInit)) {
+        throw guardError('REDIRECT_BODY_BLOCKED', 'redirect would send the request body to another origin', nextUrl);
+      }
       currentInit = redirectInit(response.status, currentInit, currentOrigin !== nextOrigin);
       current = nextValidation.normalized;
       currentOrigin = nextOrigin;
