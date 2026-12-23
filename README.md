@@ -166,7 +166,7 @@ npx --no ssrfcage audit-resolved https://example.com/ 93.184.216.34
 npx --no ssrfcage audit-chain https://example.com/a https://example.com/b
 ```
 
-`--no` makes npx use only the copy in your project, never a download.
+`--no` stops npx from downloading a package with that name.
 
 The exit code is 0 when the input is accepted, 1 when it is refused and 2 for a usage mistake. From a clone, use `node bin/ssrfcage.mjs` instead of `npx --no ssrfcage`.
 
