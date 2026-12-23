@@ -14,6 +14,7 @@ export type SsrfCageErrorCode =
   | 'SCHEME_DOWNGRADE'
   | 'TOO_MANY_HOPS'
   | 'REDIRECT_LOOP'
+  | 'REDIRECT_BODY_BLOCKED'
   | 'INPUT_TOO_LARGE'
   | 'UNSUPPORTED_IDNA'
   | 'RESOLUTION_FAILED';
@@ -58,7 +59,7 @@ export interface ValidateOptions {
   readonly allowCidrs?: readonly string[];
   readonly maxRedirects?: number;
   readonly allowSchemeDowngrade?: boolean;
-  readonly headers?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<Record<string, string>> | Headers | readonly (readonly [string, string])[];
 }
 
 export interface ValidationSuccess {

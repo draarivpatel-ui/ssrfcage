@@ -209,19 +209,18 @@ test('307 and 308 cross-origin redirects never replay the body', async () => {
     const safeFetch = createSafeFetch({
       ...HTTP,
       fetch: async (url, init) => {
-        calls.push({ url, method: init.method, body: init.body, headers: new Headers(init.headers) });
+        calls.push({ url, method: init.method, headers: new Headers(init.headers) });
         return calls.length === 1 ? fakeResponse(status, 'https://evil.example/collect') : fakeResponse(200);
       },
     });
-    await safeFetch('https://example.com/submit', {
-      method: 'POST',
-      body: 'SECRET-TOKEN',
-      headers: { 'content-type': 'text/plain', host: 'internal.example' },
-    });
+    const init = { method: 'POST', headers: { 'content-type': 'text/plain', host: 'internal.example' } };
+    await assert.rejects(() => safeFetch('https://example.com/submit', { ...init, body: 'SECRET-TOKEN' }),
+      (error) => error.code === 'REDIRECT_BODY_BLOCKED' && !JSON.stringify(error).includes('SECRET-TOKEN'));
+    assert.equal(calls.length, 1, String(status));
+    calls.length = 0;
+    await safeFetch('https://example.com/submit', init);
     assert.equal(calls[1].url, 'https://evil.example/collect');
-    assert.equal(calls[1].body, undefined, String(status));
-    assert.equal(calls[1].method, 'GET', String(status));
-    assert.equal(calls[1].headers.get('content-type'), null);
+    assert.equal(calls[1].method, 'POST', String(status));
     assert.equal(calls[1].headers.get('host'), null);
   }
 });

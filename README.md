@@ -2,20 +2,69 @@
 
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/draarivpatel-ui/ssrfcage/badge)](https://scorecard.dev/viewer/?uri=github.com/draarivpatel-ui/ssrfcage)
 
-`ssrfcage` is a zero-dependency Node.js 18+ SSRF security firewall. It validates URLs, IP literals, resolver answers and redirect chains before server-side fetch code can reach loopback, private networks, cloud metadata endpoints, link-local services or parser-confusing transition addresses.
+`ssrfcage` checks a URL before your Node.js server fetches it, and refuses the ones that lead to your own network, such as `127.0.0.1`, `10.0.0.5` or a cloud metadata address. It also checks DNS answers and redirects, so a public looking name cannot send the request inside.
 
-The package has no runtime dependencies and ships both ESM and CommonJS entry points plus TypeScript declarations.
+It needs Node.js 18 or newer, has no runtime dependencies, and works with `import`, `require` and TypeScript.
+
+## Install
+
+The package is not on npm yet. Install it from GitHub:
+
+```bash
+npm install github:draarivpatel-ui/ssrfcage
+```
+
+## Example
+
+```js
+import { auditUrl, createSafeFetchGuard } from 'ssrfcage';
+import { nodeResolve } from 'ssrfcage/runtime/node';
+
+for (const url of [
+  'https://example.com/',
+  'https://2130706433/',
+  'https://[::ffff:169.254.169.254]/',
+  'https://intranet/',
+]) {
+  const result = auditUrl(url);
+  console.log(url, result.ok ? 'allowed' : `blocked, ${result.code}`);
+}
+
+const safeFetch = createSafeFetchGuard({ dns: nodeResolve });
+const response = await safeFetch('https://example.com/');
+console.log('example.com answered', response.status);
+
+try {
+  await safeFetch('https://localtest.me/');
+} catch (error) {
+  console.log('localtest.me', error.code, error.reason);
+}
+```
+
+Output:
+
+```text
+https://example.com/ allowed
+https://2130706433/ blocked, PRIVATE_IP
+https://[::ffff:169.254.169.254]/ blocked, PRIVATE_IP
+https://intranet/ blocked, HOST_DENIED
+example.com answered 200
+localtest.me PRIVATE_IP DNS result ::1 is in non-public range loopback
+```
+
+`auditUrl` looks only at the URL text. The last case needs DNS: `localtest.me` is a public name that points back at your own machine, so it is caught only because the guard was given a resolver.
 
 ## What it blocks
 
 - RFC 1918, RFC 4193, RFC 6598, loopback, link-local, multicast, unspecified, benchmark, documentation, protocol and reserved IPv4 and IPv6 ranges.
 - Cloud metadata endpoints including `169.254.169.254`, `169.254.170.2`, `fd00:ec2::254`, Alibaba `100.100.100.200`, Azure `168.63.129.16`, `metadata.google.internal` and common local metadata names.
+- Local names: `localhost` and names under `.localhost`, `.local`, `.localdomain`, `.internal`, `.home.arpa` and `.onion`.
 - Single-label DNS hostnames such as `intranet`, `router`, `nas`, `local` and `internal`. They are accepted only with `allowSingleLabelHostnames: true` or an exact bare `hostPolicy.allow` entry. A bare single-label entry matches only that exact host unless `hostPolicy.allowPublicSuffix` is explicitly true.
-- Decimal integer IPv4 such as `2130706433`, octal IPv4 such as `0177.0.0.1`, hexadecimal IPv4 such as `0x7f000001`, shorthand forms such as `127.1`, trailing-dot host bypasses and invalid numeric-looking hosts.
-- IPv4-mapped, IPv4-compatible, translated, NAT64, 6to4, Teredo and ISATAP IPv6 transition forms, including forms that hide private IPv4 payloads.
+- Other spellings of blocked IPv4 addresses: decimal integer such as `2130706433`, octal such as `0177.0.0.1`, hexadecimal such as `0x7f000001`, shorthand such as `127.1` and a trailing dot. The spelling is decoded first and the address behind it is judged, so `134744072` passes because it is `8.8.8.8`. Numeric-looking hosts that are not valid addresses are refused.
+- IPv4-mapped, IPv4-compatible, translated, NAT64, 6to4, Teredo and ISATAP IPv6 transition forms. All of them are refused as literals, even when the IPv4 address inside is public.
 - Zone identifiers, backslashes, embedded credentials, `@` authority confusion, unsafe schemes, noncanonical ports, missing authorities and non-default ports.
 - DNS answers containing even one unsafe or invalid IP. `auditResolvedTarget` verifies every A and AAAA answer and enforces optional pinning and previous-answer consistency.
-- Redirect loops, excessive hops, HTTPS to HTTP downgrade and cross-origin credential forwarding.
+- Redirect loops, excessive hops, HTTPS to HTTP downgrade, and forwarding the credential headers listed under `createSafeFetchGuard`.
 
 ## API
 
@@ -50,7 +99,9 @@ const chain = await auditRedirectChain([
 
 ### `auditUrl(input, options)`
 
-Synchronous URL audit. The default policy allows only `https:` on port 443, forbids userinfo, and rejects non-public IP literals, local hostnames and single-label DNS hostnames. It never resolves DNS or performs network I/O. Host policy patterns are trimmed, case-folded, limited to one root trailing dot after URL-compatible IDNA dot folding and canonicalized through URL-compatible IDNA with canonical punycode retained. They use URL-compatible host shape validation rather than the stricter public `normalizeHost` DNS-label validation, so target-valid spellings such as underscore labels keep existing policy matches. IPv6 literal rules accept bare or bracketed spellings and canonicalize compressed and expanded forms. Allow and deny rules share this normalization. Allowlist evaluation is order-independent, a configured allowlist with no usable entries remains restrictive, and broad public suffix entries fail closed unless `hostPolicy.allowPublicSuffix` is true.
+Synchronous URL audit. The default policy allows only `https:` on port 443, forbids userinfo, and rejects non-public IP literals, local hostnames and single-label DNS hostnames. International names such as `bücher.example`, and their `xn--` spelling, are refused with `UNSUPPORTED_IDNA` unless you pass `idna: 'allow-unicode'`. It never resolves DNS or performs network I/O. Host policy patterns are trimmed, case-folded, limited to one root trailing dot after URL-compatible IDNA dot folding and canonicalized through URL-compatible IDNA with canonical punycode retained. They use URL-compatible host shape validation rather than the stricter public `normalizeHost` DNS-label validation, so target-valid spellings such as underscore labels keep existing policy matches. IPv6 literal rules accept bare or bracketed spellings and canonicalize compressed and expanded forms. Allow and deny rules share this normalization. A pattern such as `example.com` or `*.example.com` matches the name and every name under it. Allowlist evaluation is order-independent, a configured allowlist with no usable entries remains restrictive, and broad public suffix entries fail closed unless `hostPolicy.allowPublicSuffix` is true.
+
+`denyCidrs` and `allowCidrs` take ranges such as `203.0.114.0/24` or single addresses. They apply to IP literals here and to every DNS answer in the functions below. Entries that cannot be parsed are ignored, so check your list for typing mistakes.
 
 ### `auditIp(input)`
 
@@ -66,19 +117,25 @@ Verifies a URL after DNS resolution. Every resolved address must parse, be globa
 
 ### `auditRedirectChain(urls, options)`
 
-Validates every absolute URL in a redirect chain, enforces the maximum hop count, rejects loops and HTTPS downgrade, and reports which credential headers must be stripped when the origin changes.
+Validates every absolute URL in a redirect chain, enforces the maximum hop count, rejects loops and HTTPS downgrade, and reports which credential headers must be stripped once the origin has changed. It knows the names listed under `createSafeFetchGuard`, not custom ones. Pass the headers you plan to send as `headers`. DNS is checked only when you pass `dns`.
 
 ### `createSafeFetchGuard(options)`
 
-Wraps `fetch` with manual redirect handling. Every hop is validated and resolved again, redirect downgrade is rejected, methods and bodies follow redirect semantics, and credentials are removed rather than forwarded into an unsafe hop. For complete rebinding protection the injected transport must connect to the pinned validated address; ordinary `fetch` performs its own DNS lookup.
+Wraps `fetch` with manual redirect handling. Every hop is validated again, a redirect from HTTPS to HTTP is rejected, and methods and bodies follow the usual redirect rules, except that a body is never sent to another origin. It accepts a URL string or a `Request`.
+
+- **Pass `dns`.** Without it no name is looked up, and a public name that points at a private address is allowed. With it every hop is resolved and checked.
+- **A redirect cannot take your request body elsewhere.** The usual rules send the method and body again after a 307 or 308, and after a 301 or 302 when the method is not `POST`. If such a redirect points to a different scheme, host or port, the guard throws `REDIRECT_BODY_BLOCKED` before it contacts that address. `error.input` shows the address. If you trust it, make the request to it yourself. A redirect that turns the request into a `GET` without a body is followed.
+- **Common credential headers are never sent.** These headers are removed from every request, the first one too: `Authorization`, `Proxy-Authorization`, `Cookie`, `Cookie2`, `Referer`, `X-Api-Key`, `X-Auth-Token`, `X-Csrf-Token` and `X-Xsrf-Token`. If the target needs one of them, check the URL with `auditUrl` and `resolveSafe` and make the request yourself.
+- **Every other header is sent, also to the host a redirect points to.** The guard cannot know which custom headers are secret, so a key in a header of your own, such as `X-Access-Token`, is still sent. Do not put secrets in other headers when you use the guard. The exceptions are `Host`, dropped when a redirect leaves the origin, and `Content-Type`, `Content-Length`, `Content-Encoding` and `Transfer-Encoding`, dropped together with the body.
+- **`fetch` does its own DNS lookup** after the check. To close that gap, pass a `fetch` that connects to the address that was checked.
 
 ### `scanToolArguments(value, options)`
 
-Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
+Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. It checks strings that start with a URL. It does not look for URLs in the middle of a sentence, in object keys, or for bare hosts such as `127.0.0.1`. An address without a scheme, such as `//127.0.0.1/`, is checked only when it is the direct value of a key such as `url`, `href`, `callback` or `endpoint`. Under those keys a tab or line break inside the URL does not hide it, because browsers drop those characters. In any other text, a scheme that is not `http`, `https`, `ws`, `wss`, `ftp` or `file` is found only when no tab or line break splits it, so that a note with a URL on its second line is not refused. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
 
 ### Resolver contract (`options.dns`)
 
-`resolveSafe`, `auditRedirectChain`, and `createSafeFetchGuard` accept an optional async resolver `dns(hostname)` (or `dns: false` to skip resolution):
+`resolveSafe`, `auditRedirectChain`, and `createSafeFetchGuard` accept an optional async resolver `dns(hostname)` (`dns: false`, or leaving it out, skips resolution). In Node.js you can pass `nodeResolve` from `ssrfcage/runtime/node`:
 
 - **String records:** Arrays of IP literal strings such as `['93.184.216.34']`.
 - **Object records:** Arrays of `{ address: string, family?: number }` objects (compatible with `dns.lookup(..., { all: true })`); entries without a string `address` (such as `null` or non-objects) are ignored.
@@ -100,16 +157,18 @@ const safeFetch = createSafeFetchGuard({
 ## CLI
 
 ```bash
-ssrfcage audit-url https://example.com/
-ssrfcage audit-ip 2130706433
-ssrfcage normalize-host EXAMPLE.COM.
-ssrfcage audit-resolved https://example.com/ 93.184.216.34
-ssrfcage audit-chain https://example.com/a https://example.com/b
+npx ssrfcage audit-url https://example.com/
+npx ssrfcage audit-ip 2130706433
+npx ssrfcage normalize-host EXAMPLE.COM.
+npx ssrfcage audit-resolved https://example.com/ 93.184.216.34
+npx ssrfcage audit-chain https://example.com/a https://example.com/b
 ```
 
-The same commands can be run locally with `node bin/ssrfcage.mjs`.
+The exit code is 0 when the input is accepted, 1 when it is refused and 2 for a usage mistake. From a clone, use `node bin/ssrfcage.mjs` instead of `npx ssrfcage`.
 
 ## Examples
+
+Run these from a clone of this repository.
 
 ```bash
 node examples/basic.mjs
@@ -117,14 +176,16 @@ node examples/resolved-target.mjs
 node examples/redirect-chain.mjs
 ```
 
-## Threat model boundary
+## Limits
 
-This library is a validation and policy layer. It cannot stop a resolver or transport that ignores the validated address. Production SSRF defense also needs resolver pinning at the connection layer, network egress policy, response size limits, content type validation and authentication-aware redirect handling.
+- This library checks and refuses. It does not open the connection, so it cannot stop a transport that connects somewhere else than the checked address. An attacker who controls DNS can change the answer between the check and the connection. `checkRebinding` makes that harder, not impossible.
+- `checkRebinding` can refuse honest sites whose DNS answers rotate between lookups.
+- The list of public suffixes behind `allowPublicSuffix` is short. It knows `com` and `co.uk`, not shared hosting names such as `github.io`.
+- Keep other layers in place too: outbound firewall rules, response size limits and content type checks.
 
 ## Development
 
-The deterministic suite contains 698 `node:test` tests.
-
+The deterministic suite contains 717 `node:test` tests. No install step is needed to run it.
 
 ```bash
 npm test

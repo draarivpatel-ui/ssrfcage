@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as esm from '../src/index.mjs';
 
@@ -94,4 +95,13 @@ test('runtime/node adapter parity', async () => {
   const nodeCjs = require('../cjs/runtime-node.cjs');
   assert.equal(typeof nodeEsm.nodeResolve, 'function');
   assert.equal(typeof nodeCjs.nodeResolve, 'function');
+});
+
+test('require() users get CommonJS type declarations', () => {
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const { exports } = JSON.parse(read('package.json'));
+  for (const [entry, name] of [['.', 'index'], ['./runtime/node', 'runtime-node']]) {
+    assert.equal(exports[entry].require.types, `./types/${name}.d.cts`);
+    assert.equal(read(`types/${name}.d.cts`), read(`types/${name}.d.ts`));
+  }
 });

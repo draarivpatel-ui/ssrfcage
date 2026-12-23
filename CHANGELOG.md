@@ -4,6 +4,15 @@
 
 - Reject IPv4 parts that start with `0` but contain `8` or `9` (for example `127.0.0.08`) instead of decoding them as decimal, matching the WHATWG URL parser and `inet_aton`.
 - `isPublicHostname`, and `validateUrl` with a custom scheme, refuse a host that ends in a number but is not a valid IPv4 address (for example `127.0.0.08` or `127.0.0.256`) instead of treating it as a DNS name.
+- `resolveSafe`, `auditRedirectChain` and `createSafeFetchGuard` apply `denyCidrs` and `allowCidrs` to DNS answers. Before, only `auditResolvedTarget` did.
+- A bare address in `denyCidrs` or `allowCidrs`, such as `8.8.8.8`, means that one address. Before, it never matched.
+- `scanToolArguments` finds URLs that start with spaces or control characters, or that have a tab or newline inside the scheme. It reports them as `INVALID_URL`.
+- `scanToolArguments` reads the value of a URL-named key as a browser would, so a tab or newline can no longer hide any scheme or the slashes of `//host`.
+- `createSafeFetchGuard` follows a form post that redirects back to its own URL, and keeps the method, headers, signal and body of a `Request`.
+- `createSafeFetchGuard` throws `REDIRECT_BODY_BLOCKED` when a redirect would send the request body to another origin. Before, it followed the redirect with a `GET` and no body, without saying so.
+- `auditRedirectChain` reports stripped headers when `headers` is a `Headers` object or an array of pairs, and keeps them stripped when a chain returns to its first origin.
+- `home.arpa` itself is refused, like the names under it.
+- TypeScript projects that use `require` with `module: node16` get CommonJS declarations. Before, they got error TS1479.
 - Write CIDR entries without leading zeros. An entry that does not parse, such as `008.008.008.008/32`, never matches.
 - Add a table-driven IPv4 mutation fixture covering decimal, octal, hex, binary, shorthand, overlong and malformed-separator forms.
 

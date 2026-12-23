@@ -39,25 +39,50 @@ function locationOf(response) {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+/** List header names from a plain object, a Headers instance or an array of pairs. */
+function headerNamesOf(headers) {
+  if (!headers || typeof headers !== 'object') return [];
+  let names;
+  if (Array.isArray(headers)) names = headers.map((pair) => String(pair[0]));
+  else if (typeof headers.keys === 'function') names = Array.from(headers.keys());
+  else names = Object.keys(headers);
+  return names.map((name) => name.toLowerCase());
+}
+
+/**
+ * Combine a Request with the init that overrides it, as fetch does. The body
+ * is buffered because a redirect with status 307 or 308 has to send it again.
+ */
+async function initialInit(input, init) {
+  const result = { ...(init || {}) };
+  if (!input || typeof input !== 'object') return result;
+  for (const key of ['method', 'headers', 'signal', 'integrity']) {
+    if (result[key] === undefined && input[key]) result[key] = input[key];
+  }
+  if (result.body === undefined && input.body && typeof input.arrayBuffer === 'function') {
+    result.body = await input.arrayBuffer();
+  }
+  return result;
+}
+
+/** True when fetch would turn the redirected request into a GET without a body. */
+function switchesToGet(status, init) {
+  const method = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
+  return status === 303
+    ? method !== 'GET' && method !== 'HEAD'
+    : (status === 301 || status === 302) && method === 'POST';
+}
+
 /**
  * Build the request init for the next hop. Credentials are dropped by the
- * caller before the loop. Bodies follow fetch redirect semantics and are also
- * dropped on any cross-origin hop so a redirect cannot replay a secret body
- * to a different origin.
+ * caller before the loop. Methods and bodies follow fetch redirect semantics.
  */
 function redirectInit(status, init, crossOrigin) {
   const next = { ...init };
-  const method = typeof next.method === 'string' ? next.method.toUpperCase() : 'GET';
-  const switchToGet = status === 303
-    ? method !== 'GET' && method !== 'HEAD'
-    : (status === 301 || status === 302) && method === 'POST';
-  const dropBody = (switchToGet && next.body !== undefined)
-    || (crossOrigin && next.body !== undefined);
+  const switchToGet = switchesToGet(status, next);
+  const dropBody = switchToGet && next.body !== undefined;
   if (switchToGet) next.method = 'GET';
-  if (dropBody) {
-    delete next.body;
-    if (method !== 'HEAD') next.method = 'GET';
-  }
+  if (dropBody) delete next.body;
   if (crossOrigin && next.headers) {
     const headers = new Headers(next.headers);
     headers.delete('host');
@@ -86,7 +111,8 @@ export async function validateRedirectChain(urls, options) {
     return { ok: false, code: 'TOO_MANY_HOPS', detail: `chain exceeds ${opts.maxRedirects} redirects`, hops: [] };
   }
   const hops = [];
-  const origins = [];
+  let previousOrigin = null;
+  let crossOrigin = false;
   const seen = new Set();
   for (let index = 0; index < list.length; index += 1) {
     const raw = list[index];
@@ -117,12 +143,11 @@ export async function validateRedirectChain(urls, options) {
       return { ok: false, code: dns.code, detail: dns.detail, hops, hop: index };
     }
     const origin = originOf(validation);
-    origins.push(origin);
-    const crossOrigin = index > 0 ? origin !== origins[0] : false;
-    const suppliedHeaders = ownOption(options, 'headers');
-    const headerNames = suppliedHeaders && typeof suppliedHeaders === 'object'
-      ? Object.keys(suppliedHeaders).map((name) => name.toLowerCase())
-      : [];
+    // Once credentials are dropped they stay dropped, even when a later hop
+    // returns to the first origin. createSafeFetch behaves the same way.
+    if (previousOrigin !== null && origin !== previousOrigin) crossOrigin = true;
+    previousOrigin = origin;
+    const headerNames = headerNamesOf(ownOption(options, 'headers'));
     const sensitive = new Set(SENSITIVE_HEADER_NAMES);
     hops.push({
       url: validation.normalized,
@@ -158,7 +183,7 @@ export function createSafeFetch(options) {
     const dns = await resolveSafe(validation.hostname, opts, opts);
     if (!dns.ok) throw guardError(dns.code, dns.detail, target);
 
-    let currentInit = { ...(init || {}) };
+    let currentInit = await initialInit(input, init);
     delete currentInit.credentials;
     const headers = new Headers(currentInit.headers || {});
     for (const name of SENSITIVE_HEADER_NAMES) headers.delete(name);
@@ -178,7 +203,9 @@ export function createSafeFetch(options) {
       if (!dnsResult.ok) {
         throw guardError(dnsResult.code, dnsResult.detail, current);
       }
-      const key = hopKey(locationResult);
+      // A form post that redirects back to its own URL as a GET is not a loop.
+      const method = typeof currentInit.method === 'string' ? currentInit.method.toUpperCase() : 'GET';
+      const key = `${method} ${hopKey(locationResult)}`;
       if (seen.has(key)) {
         throw guardError('REDIRECT_LOOP', 'redirect loop detected', current);
       }
@@ -204,6 +231,13 @@ export function createSafeFetch(options) {
         throw guardError('SCHEME_DOWNGRADE', 'redirect downgraded from https to http', nextUrl);
       }
       const nextOrigin = originOf(nextValidation);
+      // fetch would send the body again here. The caller chose the first origin,
+      // not this one, so sending it would leak data, and sending a GET without it
+      // would be a request nobody asked for. Stop before contacting the origin.
+      if (currentOrigin !== nextOrigin && currentInit.body !== undefined && currentInit.body !== null
+        && !switchesToGet(response.status, currentInit)) {
+        throw guardError('REDIRECT_BODY_BLOCKED', 'redirect would send the request body to another origin', nextUrl);
+      }
       currentInit = redirectInit(response.status, currentInit, currentOrigin !== nextOrigin);
       current = nextValidation.normalized;
       currentOrigin = nextOrigin;

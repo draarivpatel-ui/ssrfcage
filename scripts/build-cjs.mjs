@@ -97,6 +97,18 @@ for (const name of MODULES) {
   }
 }
 
+// TypeScript treats .d.ts files in an ESM package as ESM, so require() users
+// need the same declarations under a .d.cts name.
+for (const name of ['index', 'runtime-node']) {
+  const target = join(root, 'types', `${name}.d.cts`);
+  const output = normalizeLf(readFileSync(join(root, 'types', `${name}.d.ts`), 'utf8'));
+  if (!check) {
+    writeFileSync(target, output);
+  } else if (!existsSync(target) || normalizeLf(readFileSync(target, 'utf8')) !== output) {
+    outdated.push(`types/${name}.d.cts`);
+  }
+}
+
 if (check) {
   if (outdated.length > 0) {
     console.error(`CommonJS artifacts are out of date: ${outdated.join(', ')}`);
