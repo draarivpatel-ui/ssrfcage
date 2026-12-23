@@ -3,7 +3,7 @@
 // normalizes many SSRF payloads (decimal IP, shorthand, backslashes) silently.
 
 import { guardError, fail, redactInput } from './errors.mjs';
-import { classifyIp, normalizeIp, cidrContains, parseIpv4 } from './ip.mjs';
+import { classifyIp, normalizeIp, cidrContains, cidrPolicyFailure } from './ip.mjs';
 
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
 const WHITESPACE_RE = /\s/;
@@ -14,7 +14,7 @@ const DEFAULT_PORTS = { 'http:': 80, 'https:': 443 };
 const BLOCKED_HOSTNAMES = new Set([
   'localhost', 'metadata', 'metadata.google.internal', 'metadata.goog',
   'metadata.azure.com', 'instance-data', 'instance-data.ec2.internal',
-  'kubernetes.default.svc', 'kubernetes.default', 'api.internal',
+  'kubernetes.default.svc', 'kubernetes.default', 'api.internal', 'home.arpa',
 ]);
 const BLOCKED_HOST_SUFFIXES = [
   '.internal', '.localhost', '.local', '.localdomain', '.home.arpa',
@@ -52,7 +52,7 @@ export function ownOption(source, key) {
   return Object.hasOwn(source, key) ? source[key] : undefined;
 }
 
-function copyStrings(value) {
+export function copyStrings(value) {
   return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : [];
 }
 
@@ -323,13 +323,9 @@ export function auditResolvedTarget(input, resolvedIps, options) {
       return { ok: false, code: 'PRIVATE_IP', detail: 'resolver returned a non-public IP address', classification, resolvedIps: canonical.concat(normalized), pinned: false };
     }
     const resolvedPolicy = normalizeOptions(options);
-    for (const cidr of resolvedPolicy.denyCidrs) {
-      if (cidrContains(cidr, normalized)) {
-        return { ok: false, code: 'HOST_DENIED', detail: 'resolved IP is denied by CIDR policy', resolvedIps: canonical.concat(normalized), pinned: false };
-      }
-    }
-    if (resolvedPolicy.allowCidrs.length > 0 && !resolvedPolicy.allowCidrs.some((cidr) => cidrContains(cidr, normalized))) {
-      return { ok: false, code: 'HOST_NOT_ALLOWED', detail: 'resolved IP is outside the allowed CIDR set', resolvedIps: canonical.concat(normalized), pinned: false };
+    const cidrFailure = cidrPolicyFailure(normalized, resolvedPolicy.denyCidrs, resolvedPolicy.allowCidrs);
+    if (cidrFailure) {
+      return { ok: false, ...cidrFailure, resolvedIps: canonical.concat(normalized), pinned: false };
     }
     canonical.push(normalized);
   }

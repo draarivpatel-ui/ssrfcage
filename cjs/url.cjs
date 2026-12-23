@@ -3,7 +3,7 @@
 // normalizes many SSRF payloads (decimal IP, shorthand, backslashes) silently.
 
 const { guardError, fail, redactInput } = require('./errors.cjs');
-const { classifyIp, normalizeIp, cidrContains, parseIpv4 } = require('./ip.cjs');
+const { classifyIp, normalizeIp, cidrContains, cidrPolicyFailure } = require('./ip.cjs');
 
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
 const WHITESPACE_RE = /\s/;
@@ -14,7 +14,7 @@ const DEFAULT_PORTS = { 'http:': 80, 'https:': 443 };
 const BLOCKED_HOSTNAMES = new Set([
   'localhost', 'metadata', 'metadata.google.internal', 'metadata.goog',
   'metadata.azure.com', 'instance-data', 'instance-data.ec2.internal',
-  'kubernetes.default.svc', 'kubernetes.default', 'api.internal',
+  'kubernetes.default.svc', 'kubernetes.default', 'api.internal', 'home.arpa',
 ]);
 const BLOCKED_HOST_SUFFIXES = [
   '.internal', '.localhost', '.local', '.localdomain', '.home.arpa',
@@ -323,13 +323,9 @@ function auditResolvedTarget(input, resolvedIps, options) {
       return { ok: false, code: 'PRIVATE_IP', detail: 'resolver returned a non-public IP address', classification, resolvedIps: canonical.concat(normalized), pinned: false };
     }
     const resolvedPolicy = normalizeOptions(options);
-    for (const cidr of resolvedPolicy.denyCidrs) {
-      if (cidrContains(cidr, normalized)) {
-        return { ok: false, code: 'HOST_DENIED', detail: 'resolved IP is denied by CIDR policy', resolvedIps: canonical.concat(normalized), pinned: false };
-      }
-    }
-    if (resolvedPolicy.allowCidrs.length > 0 && !resolvedPolicy.allowCidrs.some((cidr) => cidrContains(cidr, normalized))) {
-      return { ok: false, code: 'HOST_NOT_ALLOWED', detail: 'resolved IP is outside the allowed CIDR set', resolvedIps: canonical.concat(normalized), pinned: false };
+    const cidrFailure = cidrPolicyFailure(normalized, resolvedPolicy.denyCidrs, resolvedPolicy.allowCidrs);
+    if (cidrFailure) {
+      return { ok: false, ...cidrFailure, resolvedIps: canonical.concat(normalized), pinned: false };
     }
     canonical.push(normalized);
   }
@@ -576,6 +572,7 @@ const auditUrl = validateUrl;
 
 exports.normalizeOptions = normalizeOptions;
 exports.ownOption = ownOption;
+exports.copyStrings = copyStrings;
 exports.normalizeHost = normalizeHost;
 exports.auditResolvedTarget = auditResolvedTarget;
 exports.validateUrl = validateUrl;
