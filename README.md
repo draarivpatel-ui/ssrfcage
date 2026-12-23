@@ -168,6 +168,8 @@ The exit code is 0 when the input is accepted, 1 when it is refused and 2 for a 
 
 ## Examples
 
+Run these from a clone of this repository.
+
 ```bash
 node examples/basic.mjs
 node examples/resolved-target.mjs
@@ -183,7 +185,7 @@ node examples/redirect-chain.mjs
 
 ## Development
 
-The deterministic suite contains 716 `node:test` tests.
+The deterministic suite contains 717 `node:test` tests. No install step is needed to run it.
 
 ```bash
 npm test

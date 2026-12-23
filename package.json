@@ -9,14 +9,20 @@
   "types": "./types/index.d.ts",
   "exports": {
     ".": {
+      "require": {
+        "types": "./types/index.d.cts",
+        "default": "./cjs/index.cjs"
+      },
       "types": "./types/index.d.ts",
-      "import": "./src/index.mjs",
-      "require": "./cjs/index.cjs"
+      "import": "./src/index.mjs"
     },
     "./runtime/node": {
+      "require": {
+        "types": "./types/runtime-node.d.cts",
+        "default": "./cjs/runtime-node.cjs"
+      },
       "types": "./types/runtime-node.d.ts",
-      "import": "./src/runtime-node.mjs",
-      "require": "./cjs/runtime-node.cjs"
+      "import": "./src/runtime-node.mjs"
     }
   },
   "bin": {

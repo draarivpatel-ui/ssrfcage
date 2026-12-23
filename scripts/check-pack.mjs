@@ -12,7 +12,7 @@ if (Object.keys(packageJson.dependencies || {}).length !== 0) errors.push('runti
 const devDependencyNames = Object.keys(packageJson.devDependencies || {});
 if (devDependencyNames.length !== 1 || devDependencyNames[0] !== 'fast-check') errors.push('development dependencies must contain only fast-check');
 if (!packageJson.exports || packageJson.exports['.'].import !== './src/index.mjs') errors.push('ESM export is incorrect');
-if (!packageJson.exports || packageJson.exports['.'].require !== './cjs/index.cjs') errors.push('CJS export is incorrect');
+if (!packageJson.exports || packageJson.exports['.'].require?.default !== './cjs/index.cjs') errors.push('CJS export is incorrect');
 if (!packageJson.exports || packageJson.exports['.'].types !== './types/index.d.ts') errors.push('types export is incorrect');
 
 const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';

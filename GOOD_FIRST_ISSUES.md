@@ -1,6 +1,6 @@
 # Good first issues
 
-Small, well-scoped tasks for new contributors. Each one names the module to touch and has a deterministic acceptance check. Comment on the issue before starting so work is not duplicated. Issues 1 and 2 are done.
+Small, well-scoped tasks for new contributors. Each one names the module to touch and has a deterministic acceptance check. Comment on its issue before starting, or open one if there is none yet, so work is not duplicated. Issues 1 and 2 are done.
 
 ## Issue 3: Add host-pattern case folding tests
 
@@ -17,7 +17,7 @@ Small, well-scoped tasks for new contributors. Each one names the module to touc
 ## Issue 5: Test safe-fetch methods beyond POST
 
 - **Area:** `tests/13-adversarial-hardening.test.mjs`
-- **Task:** Extend the redirect body matrix with HEAD, PUT and DELETE. Assert 303 conversion behavior and cross-origin body removal are explicit for each method.
+- **Task:** Extend the redirect body matrix with HEAD, PUT and DELETE. Assert that 303 conversion and the refusal to send a body to another origin (`REDIRECT_BODY_BLOCKED`) are explicit for each method.
 - **Acceptance:** Tests are deterministic and the README redirect semantics are updated if the matrix reveals a mismatch.
 
 ## Issue 6: Add scanner key redaction cases
@@ -47,5 +47,5 @@ Small, well-scoped tasks for new contributors. Each one names the module to touc
 ## Issue 10: Add a threat-model example page
 
 - **Area:** `docs/`, `README.md`
-- **Task:** Create a concise example that walks one SSRF attempt through scheme validation, IP classification, DNS resolution and redirect revalidation. Link it from the threat-model section.
+- **Task:** Create a concise example that walks one SSRF attempt through scheme validation, IP classification, DNS resolution and redirect revalidation. Link it from the Limits section.
 - **Acceptance:** The example uses only ASCII punctuation, contains no real internal hostnames and matches current library behavior.

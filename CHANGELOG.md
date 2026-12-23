@@ -12,6 +12,7 @@
 - `createSafeFetchGuard` throws `REDIRECT_BODY_BLOCKED` when a redirect would send the request body to another origin. Before, it followed the redirect with a `GET` and no body, without saying so.
 - `auditRedirectChain` reports stripped headers when `headers` is a `Headers` object or an array of pairs, and keeps them stripped when a chain returns to its first origin.
 - `home.arpa` itself is refused, like the names under it.
+- TypeScript projects that use `require` with `module: node16` get CommonJS declarations. Before, they got error TS1479.
 - Write CIDR entries without leading zeros. An entry that does not parse, such as `008.008.008.008/32`, never matches.
 - Add a table-driven IPv4 mutation fixture covering decimal, octal, hex, binary, shorthand, overlong and malformed-separator forms.
 
