@@ -11,8 +11,10 @@ It needs Node.js 18 or newer, has no runtime dependencies, and works with `impor
 The package is not on npm yet. Install it from GitHub:
 
 ```bash
-npm install github:draarivpatel-ui/ssrfcage
+npm install --allow-git=root github:draarivpatel-ui/ssrfcage
 ```
+
+npm 12 and newer need `--allow-git=root` to install a package from GitHub.
 
 ## Example
 
@@ -157,14 +159,16 @@ const safeFetch = createSafeFetchGuard({
 ## CLI
 
 ```bash
-npx ssrfcage audit-url https://example.com/
-npx ssrfcage audit-ip 2130706433
-npx ssrfcage normalize-host EXAMPLE.COM.
-npx ssrfcage audit-resolved https://example.com/ 93.184.216.34
-npx ssrfcage audit-chain https://example.com/a https://example.com/b
+npx --no ssrfcage audit-url https://example.com/
+npx --no ssrfcage audit-ip 2130706433
+npx --no ssrfcage normalize-host EXAMPLE.COM.
+npx --no ssrfcage audit-resolved https://example.com/ 93.184.216.34
+npx --no ssrfcage audit-chain https://example.com/a https://example.com/b
 ```
 
-The exit code is 0 when the input is accepted, 1 when it is refused and 2 for a usage mistake. From a clone, use `node bin/ssrfcage.mjs` instead of `npx ssrfcage`.
+`--no` stops npx from downloading a package with that name.
+
+The exit code is 0 when the input is accepted, 1 when it is refused and 2 for a usage mistake. From a clone, use `node bin/ssrfcage.mjs` instead of `npx --no ssrfcage`.
 
 ## Examples
 
