@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   auditIp, auditRedirectChain, auditUrl, cidrContains, createSafeFetchGuard,
   isPublicHostname, parseCidr, resolveSafe, scanToolArguments,
@@ -209,6 +210,39 @@ test('safe fetch follows the redirects that carry no body to another origin', as
     assert.equal(calls[1].init.method, method, `${status} ${init.method}`);
     assert.equal(calls[1].init.body ?? null, null);
   }
+});
+
+test('the README names exactly the credential headers that safe fetch removes', async () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const listed = /These headers are removed from every request[^:]*: ([^.]*)\./.exec(readme);
+  assert.ok(listed, 'README has the list');
+  const names = [...listed[1].matchAll(/`([^`]+)`/g)].map((match) => match[1].toLowerCase());
+  const candidates = [
+    'authorization', 'proxy-authorization', 'cookie', 'cookie2', 'referer', 'x-api-key', 'x-auth-token',
+    'x-csrf-token', 'x-xsrf-token', 'x-access-token', 'x-amz-security-token', 'api-key', 'x-normal',
+  ];
+  const headers = Object.fromEntries([...candidates, ...names].map((name) => [name, 'value']));
+  const { calls, fetch } = recorder((url) => (url.endsWith('/a') ? reply(302, 'https://other.example/') : reply(200)));
+  await createSafeFetchGuard({ dns: PUBLIC, fetch })('https://example.com/a', { headers });
+  assert.equal(calls.length, 2);
+  for (const { init } of calls) {
+    const removed = Object.keys(headers).filter((name) => !init.headers.has(name));
+    assert.deepEqual(removed.sort(), [...names].sort());
+  }
+  const chain = await auditRedirectChain(['https://example.com/', 'https://other.example/'], { headers });
+  assert.deepEqual([...chain.hops[1].strippedHeaders].sort(), [...names].sort());
+  assert.ok(readme.includes('`X-Access-Token`, is still sent'));
+  // The other headers that can go missing on a hop to another origin.
+  const rest = /The exceptions are ([^.]*)\./.exec(readme);
+  assert.ok(rest, 'README has the exceptions');
+  const named = [...rest[1].matchAll(/`([^`]+)`/g)].map((match) => match[1].toLowerCase());
+  const more = ['host', 'content-type', 'content-length', 'content-encoding', 'transfer-encoding', 'content-language', 'accept', 'user-agent', 'origin'];
+  calls.length = 0;
+  await createSafeFetchGuard({ dns: PUBLIC, fetch })('https://example.com/a', {
+    method: 'POST', body: 'x', headers: Object.fromEntries(more.map((name) => [name, '1'])),
+  });
+  assert.deepEqual(more.filter((name) => !calls[0].init.headers.has(name)), []);
+  assert.deepEqual(more.filter((name) => !calls[1].init.headers.has(name)).sort(), [...named].sort());
 });
 
 test('safe fetch does not read the body of a Request it refuses', async () => {

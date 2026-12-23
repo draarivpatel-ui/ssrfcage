@@ -64,7 +64,7 @@ localtest.me PRIVATE_IP DNS result ::1 is in non-public range loopback
 - IPv4-mapped, IPv4-compatible, translated, NAT64, 6to4, Teredo and ISATAP IPv6 transition forms. All of them are refused as literals, even when the IPv4 address inside is public.
 - Zone identifiers, backslashes, embedded credentials, `@` authority confusion, unsafe schemes, noncanonical ports, missing authorities and non-default ports.
 - DNS answers containing even one unsafe or invalid IP. `auditResolvedTarget` verifies every A and AAAA answer and enforces optional pinning and previous-answer consistency.
-- Redirect loops, excessive hops, HTTPS to HTTP downgrade and cross-origin credential forwarding.
+- Redirect loops, excessive hops, HTTPS to HTTP downgrade, and forwarding the credential headers listed under `createSafeFetchGuard`.
 
 ## API
 
@@ -117,7 +117,7 @@ Verifies a URL after DNS resolution. Every resolved address must parse, be globa
 
 ### `auditRedirectChain(urls, options)`
 
-Validates every absolute URL in a redirect chain, enforces the maximum hop count, rejects loops and HTTPS downgrade, and reports which credential headers must be stripped once the origin has changed. Pass the headers you plan to send as `headers`. DNS is checked only when you pass `dns`.
+Validates every absolute URL in a redirect chain, enforces the maximum hop count, rejects loops and HTTPS downgrade, and reports which credential headers must be stripped once the origin has changed. It knows the names listed under `createSafeFetchGuard`, not custom ones. Pass the headers you plan to send as `headers`. DNS is checked only when you pass `dns`.
 
 ### `createSafeFetchGuard(options)`
 
@@ -125,7 +125,8 @@ Wraps `fetch` with manual redirect handling. Every hop is validated again, a red
 
 - **Pass `dns`.** Without it no name is looked up, and a public name that points at a private address is allowed. With it every hop is resolved and checked.
 - **A redirect cannot take your request body elsewhere.** The usual rules send the method and body again after a 307 or 308, and after a 301 or 302 when the method is not `POST`. If such a redirect points to a different scheme, host or port, the guard throws `REDIRECT_BODY_BLOCKED` before it contacts that address. `error.input` shows the address. If you trust it, make the request to it yourself. A redirect that turns the request into a `GET` without a body is followed.
-- **Credentials are never sent.** `Authorization`, `Cookie`, `Referer`, `X-Api-Key` and similar headers are removed from the first request too, not only after a redirect. If the target needs one of them, check the URL with `auditUrl` and `resolveSafe` and make the request yourself.
+- **Common credential headers are never sent.** These headers are removed from every request, the first one too: `Authorization`, `Proxy-Authorization`, `Cookie`, `Cookie2`, `Referer`, `X-Api-Key`, `X-Auth-Token`, `X-Csrf-Token` and `X-Xsrf-Token`. If the target needs one of them, check the URL with `auditUrl` and `resolveSafe` and make the request yourself.
+- **Every other header is sent, also to the host a redirect points to.** The guard cannot know which custom headers are secret, so a key in a header of your own, such as `X-Access-Token`, is still sent. Do not put secrets in other headers when you use the guard. The exceptions are `Host`, dropped when a redirect leaves the origin, and `Content-Type`, `Content-Length`, `Content-Encoding` and `Transfer-Encoding`, dropped together with the body.
 - **`fetch` does its own DNS lookup** after the check. To close that gap, pass a `fetch` that connects to the address that was checked.
 
 ### `scanToolArguments(value, options)`
@@ -182,7 +183,7 @@ node examples/redirect-chain.mjs
 
 ## Development
 
-The deterministic suite contains 715 `node:test` tests.
+The deterministic suite contains 716 `node:test` tests.
 
 ```bash
 npm test
