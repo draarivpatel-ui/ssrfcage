@@ -129,7 +129,7 @@ Wraps `fetch` with manual redirect handling. Every hop is validated again, a red
 
 ### `scanToolArguments(value, options)`
 
-Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. It checks strings that start with a URL. It does not look for URLs in the middle of a sentence, in object keys, or for bare hosts such as `127.0.0.1`. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
+Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. It checks strings that start with a URL. It does not look for URLs in the middle of a sentence, in object keys, or for bare hosts such as `127.0.0.1`. An address without a scheme, such as `//127.0.0.1/`, is checked only when it is the direct value of a key such as `url`, `href`, `callback` or `endpoint`. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
 
 ### Resolver contract (`options.dns`)
 
