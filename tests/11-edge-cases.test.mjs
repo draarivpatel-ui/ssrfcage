@@ -129,9 +129,11 @@ test('CIDR /0 matches everything', () => {
   assert.equal(validateUrl('https://8.8.8.8/', { ...HTTPS, denyCidrs: ['0.0.0.0/0'] }).code, 'HOST_DENIED');
 });
 
-test('invalid CIDR entries are ignored safely', () => {
-  const r = validateUrl('https://example.com/', { ...HTTPS, denyCidrs: ['not-a-cidr', '10.0.0.0/99'] });
-  assert.equal(r.ok, true);
+test('invalid CIDR entries are options errors', () => {
+  assert.throws(
+    () => validateUrl('https://example.com/', { ...HTTPS, denyCidrs: ['not-a-cidr', '10.0.0.0/99'] }),
+    (error) => error.code === 'INVALID_OPTIONS'
+  );
 });
 
 test('isPublicHostname rejects metadata names', () => {

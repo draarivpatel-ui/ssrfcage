@@ -101,9 +101,9 @@ const chain = await auditRedirectChain([
 
 ### `auditUrl(input, options)`
 
-Synchronous URL audit. The default policy allows only `https:` on port 443, forbids userinfo, and rejects non-public IP literals, local hostnames and single-label DNS hostnames. International names such as `bücher.example`, and their `xn--` spelling, are refused with `UNSUPPORTED_IDNA` unless you pass `idna: 'allow-unicode'`. It never resolves DNS or performs network I/O. Host policy patterns are trimmed, case-folded, limited to one root trailing dot after URL-compatible IDNA dot folding and canonicalized through URL-compatible IDNA with canonical punycode retained. They use URL-compatible host shape validation rather than the stricter public `normalizeHost` DNS-label validation, so target-valid spellings such as underscore labels keep existing policy matches. IPv6 literal rules accept bare or bracketed spellings and canonicalize compressed and expanded forms. Allow and deny rules share this normalization. A pattern such as `example.com` or `*.example.com` matches the name and every name under it. Allowlist evaluation is order-independent, a configured allowlist with no usable entries remains restrictive, and broad public suffix entries fail closed unless `hostPolicy.allowPublicSuffix` is true.
+Synchronous URL audit. The default policy allows only `https:` on port 443, forbids userinfo, and rejects non-public IP literals, local hostnames and single-label DNS hostnames. International names such as `bücher.example`, and their `xn--` spelling, are refused with `UNSUPPORTED_IDNA` unless you pass `idna: 'allow-unicode'`. It never resolves DNS or performs network I/O. Host policy patterns are trimmed, case-folded, limited to one root trailing dot after URL-compatible IDNA dot folding and canonicalized through URL-compatible IDNA with canonical punycode retained. They use URL-compatible host shape validation rather than the stricter public `normalizeHost` DNS-label validation, so target-valid spellings such as underscore labels keep existing policy matches. IPv6 literal rules accept bare or bracketed spellings and canonicalize compressed and expanded forms. Allow and deny rules share this normalization. A pattern such as `example.com` or `*.example.com` matches the name and every name under it. Allowlist evaluation is order-independent, a configured allowlist with no usable entries remains restrictive, and broad public suffix entries fail closed unless `hostPolicy.allowPublicSuffix` is true. `hostPolicy.allow` and `hostPolicy.deny` accept an array, a `Set`, one string or another finite iterable. A bare `*` in a deny list matches every host. The same entry in an allow list has no effect, and a configured empty allow list matches no host. A host policy value that cannot be read as a list throws `INVALID_OPTIONS`.
 
-`denyCidrs` and `allowCidrs` take ranges such as `203.0.114.0/24` or single addresses. They apply to IP literals here and to every DNS answer in the functions below. Entries that cannot be parsed are ignored, so check your list for typing mistakes.
+`denyCidrs` and `allowCidrs` take ranges such as `203.0.114.0/24` or single addresses. They accept an array, a `Set`, one string or another finite iterable, and apply to IP literals here and to every DNS answer in the functions below. Entries are trimmed. IPv4 entries need all four parts without leading zeros. An entry that cannot be parsed, or a value that is not a list, throws `INVALID_OPTIONS` instead of being ignored.
 
 ### `auditIp(input)`
 
@@ -133,7 +133,7 @@ Wraps `fetch` with manual redirect handling. Every hop is validated again, a red
 
 ### `scanToolArguments(value, options)`
 
-Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. It checks strings that start with a URL. It does not look for URLs in the middle of a sentence, in object keys, or for bare hosts such as `127.0.0.1`. An address without a scheme, such as `//127.0.0.1/`, is checked only when it is the direct value of a key such as `url`, `href`, `callback` or `endpoint`. Under those keys a tab or line break inside the URL does not hide it, because browsers drop those characters. In any other text, a scheme that is not `http`, `https`, `ws`, `wss`, `ftp` or `file` is found only when no tab or line break splits it, so that a note with a URL on its second line is not refused. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
+Recursively scans nested JSON-shaped tool arguments for URL strings without evaluating the input. It checks strings that start with a URL. It does not look for URLs in the middle of a sentence, in object keys, or for bare hosts such as `127.0.0.1`. An address without a scheme, such as `//127.0.0.1/`, is checked only when it is the direct value of a key such as `url`, `href`, `callback` or `endpoint`, or a string inside an array under such a key. Under those keys a tab or line break inside the URL does not hide it, because browsers drop those characters. In any other text, a scheme that is not `http`, `https`, `ws`, `wss`, `ftp` or `file` is found only when no tab or line break splits it, so that a note with a URL on its second line is not refused. Finding `value` fields are credential-masked and shortened like error inputs. The scan is bounded by `maxDepth` and `maxNodes`. If either bound truncates coverage, the result has `truncated: true` and `ok: false`, because an incomplete scan cannot approve its input.
 
 ### Resolver contract (`options.dns`)
 
@@ -189,7 +189,7 @@ node examples/redirect-chain.mjs
 
 ## Development
 
-The deterministic suite contains 717 `node:test` tests. No install step is needed to run it.
+The deterministic suite contains 730 `node:test` tests. No install step is needed to run it.
 
 ```bash
 npm test

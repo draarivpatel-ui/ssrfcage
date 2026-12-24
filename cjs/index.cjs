@@ -57,7 +57,7 @@ const DEFAULT_OPTIONS = Object.freeze({
   maxRedirects: 5,
 });
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 
 const ssrfcage = Object.freeze({

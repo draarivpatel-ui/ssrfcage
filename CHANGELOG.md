@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 - 2026-12-24
+
+- Security: Passwords are masked in error `input` fields and scanner finding `value` fields, including scheme-relative addresses, missing or incomplete authority slashes, unknown schemes, leading controls and passwords split by a newline.
+- Security: Host and CIDR lists accept one string, a `Set` or another finite iterable, and the entries are copied when the policy is read. A generator therefore keeps working on later uses of the same guard. An unreadable container or a malformed CIDR entry throws `INVALID_OPTIONS` instead of becoming an empty policy.
+- Security: A bare `*` in `hostPolicy.deny` blocks every host. In `hostPolicy.allow` it still has no effect, and a configured empty allow list stays closed.
+- Security: Scanner findings no longer expose the original credential-bearing string in `value`, and arrays under URL-named keys are scanned as URL-valued lists.
 
 - Reject IPv4 parts that start with `0` but contain `8` or `9` (for example `127.0.0.08`) instead of decoding them as decimal, matching the WHATWG URL parser and `inet_aton`.
 - `isPublicHostname`, and `validateUrl` with a custom scheme, refuse a host that ends in a number but is not a valid IPv4 address (for example `127.0.0.08` or `127.0.0.256`) instead of treating it as a DNS name.

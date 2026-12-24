@@ -1,6 +1,6 @@
 {
   "name": "ssrfcage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-dependency SSRF, cloud metadata, DNS-rebinding, IP-obfuscation and redirect-chain security firewall",
   "type": "module",
   "license": "MIT",

@@ -3,7 +3,7 @@
 // normalizes many SSRF payloads (decimal IP, shorthand, backslashes) silently.
 
 const { guardError, fail, redactInput } = require('./errors.cjs');
-const { classifyIp, normalizeIp, cidrContains, cidrPolicyFailure } = require('./ip.cjs');
+const { classifyIp, normalizeIp, cidrContains, cidrPolicyFailure, parseCidr } = require('./ip.cjs');
 
 const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]/;
 const WHITESPACE_RE = /\s/;
@@ -52,16 +52,45 @@ function ownOption(source, key) {
   return Object.hasOwn(source, key) ? source[key] : undefined;
 }
 
-function copyStrings(value) {
-  return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : [];
+function listEntries(value, name) {
+  if (value === undefined || value === null) return { entries: [], configured: false };
+  if (typeof value === 'string') return { entries: value === '' ? [] : [value], configured: true };
+  if (Array.isArray(value)) return { entries: value.slice(), configured: true };
+  if (value instanceof Set) return { entries: [...value], configured: true };
+  if (value && typeof value[Symbol.iterator] === 'function') {
+    try {
+      return { entries: Array.from(value), configured: true };
+    } catch {
+      throw guardError('INVALID_OPTIONS', `${name} could not be read as a list`, value);
+    }
+  }
+  throw guardError('INVALID_OPTIONS', `${name} must be an iterable, a Set or a string`, value);
+}
+
+const FULL_IPV4_RE = /^(?:(?:0|[1-9]\d{0,2})\.){3}(?:0|[1-9]\d{0,2})(?:\/|$)/;
+
+function copyCidrs(value, name) {
+  return Array.from(listEntries(value, name).entries, (raw, index) => {
+    const entry = typeof raw === 'string' ? raw.trim() : raw;
+    if (parseCidr(entry) !== null && (entry.includes(':') || FULL_IPV4_RE.test(entry))) return entry;
+    const shown = typeof raw === 'string' ? `"${redactInput(raw)}"` : redactInput(raw) || String(raw);
+    throw guardError('INVALID_OPTIONS', `${name}[${index}] is not an IP address or CIDR block: ${shown}`, raw);
+  });
+}
+
+function copyHostEntries(value, name) {
+  return listEntries(value, name);
 }
 
 function normalizeHostPolicy(policy) {
   const source = policy && typeof policy === 'object' ? policy : {};
-  const configuredAllow = ownOption(source, 'allow');
+  const configuredAllow = copyHostEntries(ownOption(source, 'allow'), 'hostPolicy.allow');
+  const configuredDeny = copyHostEntries(ownOption(source, 'deny'), 'hostPolicy.deny');
+  const priorConfigured = ownOption(source, 'allowConfigured');
   return {
-    allow: Array.isArray(configuredAllow) ? configuredAllow.slice() : [],
-    deny: copyStrings(ownOption(source, 'deny')),
+    allow: configuredAllow.entries,
+    deny: configuredDeny.entries.filter((entry) => typeof entry === 'string'),
+    allowConfigured: priorConfigured === undefined ? configuredAllow.configured : priorConfigured === true,
     allowPublicSuffix: ownOption(source, 'allowPublicSuffix') === true,
   };
 }
@@ -83,8 +112,8 @@ function normalizeOptions(options) {
     maxInputLength: Number.isInteger(maxInputLength) && maxInputLength > 0
       ? maxInputLength : DEFAULT_MAX_INPUT_LENGTH,
     idna: ownOption(opts, 'idna') === 'allow-unicode' ? 'allow-unicode' : 'ascii-only',
-    allowCidrs: copyStrings(ownOption(opts, 'allowCidrs')),
-    denyCidrs: copyStrings(ownOption(opts, 'denyCidrs')),
+    allowCidrs: copyCidrs(ownOption(opts, 'allowCidrs'), 'allowCidrs'),
+    denyCidrs: copyCidrs(ownOption(opts, 'denyCidrs'), 'denyCidrs'),
     dns: ownOption(opts, 'dns'),
     checkRebinding: ownOption(opts, 'checkRebinding') === true,
     rebindDelayMs: Number.isFinite(rebindDelayMs) && rebindDelayMs >= 0
@@ -197,6 +226,7 @@ function normalizedHostPatternMatches(host, normalized) {
 }
 
 function hostPatternMatches(host, pattern) {
+  if (typeof pattern === 'string' && pattern.trim() === '*') return true;
   const normalized = normalizeHostPattern(pattern);
   if (normalized === null) return false;
   return normalizedHostPatternMatches(host, normalized);
@@ -255,7 +285,7 @@ function checkHostPolicy(hostname, hostPolicy, allowSingleLabelHostnames) {
   for (const pattern of deny) {
     if (hostPatternMatches(host, pattern)) return fail('HOST_DENIED', `hostname denied by policy (${pattern})`, host);
   }
-  if (allow.length > 0) {
+  if (allow.length > 0 || hostPolicy.allowConfigured === true) {
     if (hostPolicy.allowPublicSuffix !== true) {
       const broadSuffix = allow.find((pattern) => isForbiddenBroadSuffixEntry(pattern));
       if (broadSuffix !== undefined) {
@@ -572,7 +602,7 @@ const auditUrl = validateUrl;
 
 exports.normalizeOptions = normalizeOptions;
 exports.ownOption = ownOption;
-exports.copyStrings = copyStrings;
+exports.copyCidrs = copyCidrs;
 exports.normalizeHost = normalizeHost;
 exports.auditResolvedTarget = auditResolvedTarget;
 exports.validateUrl = validateUrl;

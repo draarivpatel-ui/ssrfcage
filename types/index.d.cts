@@ -17,7 +17,8 @@ export type SsrfCageErrorCode =
   | 'REDIRECT_BODY_BLOCKED'
   | 'INPUT_TOO_LARGE'
   | 'UNSUPPORTED_IDNA'
-  | 'RESOLUTION_FAILED';
+  | 'RESOLUTION_FAILED'
+  | 'INVALID_OPTIONS';
 
 export declare class SsrfCageError extends Error {
   readonly name: 'SsrfCageError';
@@ -34,11 +35,13 @@ export interface DnsResolver {
   (hostname: string): Promise<readonly (string | { address: string; family?: number })[]>;
 }
 
+export type StringListOption = string | readonly string[] | ReadonlySet<string> | Iterable<string>;
+
 export interface HostPolicy {
   /** Canonicalized host patterns allowed after every deny rule. Bare non-public-suffix single labels match exactly unless allowPublicSuffix is true. */
-  readonly allow?: readonly string[];
+  readonly allow?: StringListOption;
   /** Host patterns denied before any allow rule. */
-  readonly deny?: readonly string[];
+  readonly deny?: StringListOption;
   /** Permit broad public suffix and single-label suffix matching. Default false. */
   readonly allowPublicSuffix?: boolean;
 }
@@ -55,8 +58,8 @@ export interface ValidateOptions {
   readonly rebindDelayMs?: number;
   readonly maxInputLength?: number;
   readonly idna?: 'ascii-only' | 'allow-unicode';
-  readonly denyCidrs?: readonly string[];
-  readonly allowCidrs?: readonly string[];
+  readonly denyCidrs?: StringListOption;
+  readonly allowCidrs?: StringListOption;
   readonly maxRedirects?: number;
   readonly allowSchemeDowngrade?: boolean;
   readonly headers?: Readonly<Record<string, string>> | Headers | readonly (readonly [string, string])[];
@@ -170,7 +173,7 @@ export interface ScanOptions extends ValidateOptions {
   readonly maxNodes?: number;
 }
 
-export declare const VERSION: '1.0.0';
+export declare const VERSION: '1.0.1';
 export declare const DEFAULT_OPTIONS: Readonly<{
   allowedSchemes: readonly string[];
   allowUserinfo: false;

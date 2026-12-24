@@ -32,7 +32,7 @@ if (probe.error || probe.status !== 0) {
       'const ip = auditIp("127.0.0.1");',
       'const host: string | null = normalizeHost("EXAMPLE.COM.");',
       'const resolved = auditResolvedTarget("https://example.com/", ["93.184.216.34"], { pinnedIp: "93.184.216.34" });',
-      'const version: "1.0.0" = VERSION;',
+      'const version: "1.0.1" = VERSION;',
       'const guard = createSafeFetchGuard({ maxRedirects: 2 });',
       'async function run(): Promise<void> {',
       '  const chain = await auditRedirectChain(["https://example.com/"]);',
