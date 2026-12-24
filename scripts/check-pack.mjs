@@ -7,7 +7,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const errors = [];
 if (packageJson.name !== 'ssrfcage') errors.push('package name is not ssrfcage');
-if (packageJson.version !== '1.0.0') errors.push('package version is not 1.0.0');
+if (packageJson.version !== '1.0.1') errors.push('package version is not 1.0.1');
 if (Object.keys(packageJson.dependencies || {}).length !== 0) errors.push('runtime dependencies are not empty');
 const devDependencyNames = Object.keys(packageJson.devDependencies || {});
 if (devDependencyNames.length !== 1 || devDependencyNames[0] !== 'fast-check') errors.push('development dependencies must contain only fast-check');
