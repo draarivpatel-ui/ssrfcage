@@ -18,7 +18,7 @@
 - `auditRedirectChain` reports stripped headers when `headers` is a `Headers` object or an array of pairs, and keeps them stripped when a chain returns to its first origin.
 - `home.arpa` itself is refused, like the names under it.
 - TypeScript projects that use `require` with `module: node16` get CommonJS declarations. Before, they got error TS1479.
-- Write CIDR entries without leading zeros. An entry that does not parse, such as `008.008.008.008/32`, never matches.
+- Write CIDR entries without leading zeros. An entry that does not parse, such as `008.008.008.008/32`, throws `INVALID_OPTIONS`.
 - Add a table-driven IPv4 mutation fixture covering decimal, octal, hex, binary, shorthand, overlong and malformed-separator forms.
 
 ## 1.0.0

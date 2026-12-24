@@ -24,7 +24,7 @@ function run(args, expectedStatus) {
   return result.stdout;
 }
 
-assert.match(run(['--version'], 0), /^ssrfcage 1\.0\.0\n?$/);
+assert.match(run(['--version'], 0), /^ssrfcage 1\.0\.1\n?$/);
 assert.match(run(['audit-url', 'https://example.com/'], 0), /"ok": true/);
 assert.match(run(['audit-url', 'https://127.0.0.1/'], 1), /"code": "PRIVATE_IP"/);
 assert.match(run(['audit-ip', '169.254.169.254'], 1), /"ok": false/);
