@@ -59,7 +59,7 @@ async function initialInit(input, init) {
   for (const key of ['method', 'headers', 'signal', 'integrity']) {
     if (result[key] === undefined && input[key]) result[key] = input[key];
   }
-  if (result.body === undefined && input.body && typeof input.arrayBuffer === 'function') {
+  if ((result.body === undefined || result.body === null) && input.body && typeof input.arrayBuffer === 'function') {
     result.body = await input.arrayBuffer();
   }
   return result;

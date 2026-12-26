@@ -294,3 +294,13 @@ test('ordinary public addresses on the edge of blocked ranges pass', () => {
   ];
   for (const ip of edges) assert.equal(auditIp(ip).ok, true, ip);
 });
+
+test('safe fetch inherits a Request body when init.body is null, like fetch', async () => {
+  const request = new Request('https://example.com/form', { method: 'POST', body: 'name=Alex' });
+  const init = { body: null };
+  const expected = await new Request(request.clone(), init).text();
+  assert.equal(expected, 'name=Alex');
+  const { calls, fetch } = recorder();
+  await createSafeFetchGuard({ dns: PUBLIC, fetch })(request, init);
+  assert.equal(await new Request(calls[0].url, calls[0].init).text(), expected);
+});
