@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateRedirectChain, createSafeFetch, resolveSafe, createGuard,
-  SsrfCageError,
 } from '../src/index.mjs';
 
 const HTTP = { allowedSchemes: ['http:', 'https:'] };
