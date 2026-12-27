@@ -189,7 +189,7 @@ node examples/redirect-chain.mjs
 
 ## Development
 
-The deterministic suite contains 730 `node:test` tests. No install step is needed to run it.
+The deterministic suite contains 731 `node:test` tests. No install step is needed to run it.
 
 ```bash
 npm test
